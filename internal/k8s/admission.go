@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -190,6 +191,13 @@ func (lbc *LoadBalancerController) renderIngressCheck(ing *networking.Ingress) (
 			}
 		}
 		rendered = append(rendered, r)
+	}
+
+	// the files of the configs that go stay out of the test, else what moved to another file is in it twice
+	for _, key := range check.Removed {
+		if r, ok := lbc.configurator.RemovedIngressConfig(key); ok && !slices.ContainsFunc(rendered, func(c configs.RenderedConfig) bool { return c.Name == r.Name }) {
+			rendered = append(rendered, r)
+		}
 	}
 
 	if lbc.admission.nginxTest && len(rendered) > 0 {

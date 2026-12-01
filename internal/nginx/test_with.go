@@ -32,7 +32,8 @@ func (lm *LocalManager) TestWithConfigs(replaced map[string][]byte) error {
 
 // PrepareTestWithConfigs copies the configuration as it is now - the main
 // config and the files of conf.d, those named (without .conf) replaced by,
-// or added as, the contents given - beside the real one, and returns the
+// or added as, the contents given, and left out where the content is nil -
+// beside the real one, and returns the
 // nginx -t of that copy, which removes it when done. Nothing nginx runs with
 // is changed. The copy is made at once, so the test can run later, while the
 // configuration changes, and sees it as it was: the caller prepares under
@@ -140,6 +141,9 @@ func (lm *LocalManager) copyConfigForTest(dir, confd, conf string, main []byte, 
 		}
 	}
 	for name, content := range replaced {
+		if content == nil {
+			continue
+		}
 		if err := os.WriteFile(filepath.Join(confd, name+".conf"), content, 0o640); err != nil {
 			return err
 		}

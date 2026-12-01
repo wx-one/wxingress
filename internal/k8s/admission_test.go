@@ -143,3 +143,36 @@ func TestAdmissionHandler(t *testing.T) {
 		t.Errorf("garbage: %d", rec.Code)
 	}
 }
+
+// An older Ingress that takes the host of a newer one makes the server of the host its own: the newer one's paths
+// are merged into it and, if that was its only host, its config goes. The check names it, so that its file is left
+// out of nginx -t, where its upstreams would be twice (opencode: relaunch-prod/app taking software.opencode.de of
+// gitlab-prod/software, "duplicate upstream").
+func TestConfigurationCheckIngressTakingTheHostOfANewerOne(t *testing.T) {
+	t.Parallel()
+	c := createTestConfiguration()
+	now := time.Now()
+	app := createTestIngressWithPath("app", "app.example.com", "/", "app-svc", now.Add(-2*time.Hour))
+	software := createTestIngressWithPath("software", "software.example.com", "/api", "webhook-svc", now.Add(-time.Hour))
+	c.AddOrUpdateIngress(app)
+	c.AddOrUpdateIngress(software)
+
+	taking := app.DeepCopy()
+	taking.Spec.Rules = append(taking.Spec.Rules, *createTestIngressWithPath("x", "software.example.com", "/", "app-svc", now).Spec.Rules[0].DeepCopy())
+	check := c.CheckIngress(taking)
+	if !check.Ours || check.Invalid != nil {
+		t.Fatalf("check %+v, want an Ingress of ours that is valid", check)
+	}
+	if len(check.Changed) != 1 || check.Changed[0].GetKeyWithKind() != "Ingress/default/app" || len(check.Changed[0].Merged) != 1 {
+		t.Errorf("changed %+v, want the config of app with software merged", check.Changed)
+	}
+	if len(check.Removed) != 1 || check.Removed[0] != "default/software" {
+		t.Errorf("removed %v, want default/software", check.Removed)
+	}
+
+	// a newer Ingress that joins the host is merged, nothing goes
+	joining := createTestIngressWithPath("ui", "software.example.com", "/project", "ui-svc", now)
+	if check = c.CheckIngress(joining); len(check.Removed) != 0 {
+		t.Errorf("removed %v for a newer Ingress of the host, want none", check.Removed)
+	}
+}

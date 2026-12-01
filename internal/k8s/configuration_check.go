@@ -19,6 +19,9 @@ type IngressCheck struct {
 	// Changed are the configs that would change - the Ingress's own, those it is merged into, those whose upstreams
 	// it is the canary of - as they would be.
 	Changed []*IngressConfiguration
+	// Removed are the keys of the Ingresses whose configs would go: one whose hosts all go to the server of an
+	// older Ingress that takes one of them.
+	Removed []string
 	// Warnings are those of the Ingress's own config.
 	Warnings []string
 }
@@ -61,6 +64,12 @@ func (c *Configuration) CheckIngress(ing *networking.Ingress) IngressCheck {
 	updateActiveHostsForIngresses(newHosts, newResources)
 	removed, updated, added := detectChangesInHosts(c.hosts, newHosts)
 	for _, change := range squashResourceChanges(createResourceChangesForHosts(removed, updated, added, c.hosts, newHosts)) {
+		if change.Op == Delete {
+			if ingConfig, ok := change.Resource.(*IngressConfiguration); ok {
+				check.Removed = append(check.Removed, getResourceKey(&ingConfig.Ingress.ObjectMeta))
+			}
+			continue
+		}
 		if change.Op != AddOrUpdate {
 			continue
 		}

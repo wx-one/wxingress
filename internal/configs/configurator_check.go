@@ -6,9 +6,20 @@ import (
 )
 
 // RenderedConfig is the config file an Ingress config would have: its name in conf.d (without .conf) and its content.
+// A nil Content is a file the change removes.
 type RenderedConfig struct {
 	Name    string
 	Content []byte
+}
+
+// RemovedIngressConfig is the config file that goes when the config of the Ingress with the key does, as DeleteIngress
+// removes it: none if the Ingress has the default server, whose file the Ingress that takes the empty host renders anew.
+func (cnf *Configurator) RemovedIngressConfig(key string) (RenderedConfig, bool) {
+	name := keyToFileName(key)
+	if ingEx, exists := cnf.ingresses[name]; exists && ingEx.ValidHosts[emptyHostName] {
+		return RenderedConfig{}, false
+	}
+	return RenderedConfig{Name: name}, true
 }
 
 // RenderIngress returns the config file the Ingress would have and its
