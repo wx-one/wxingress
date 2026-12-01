@@ -74,7 +74,7 @@ defaults, updates endpoints dynamically and serves Ingresses without a host. It 
 so you can move traffic over step by step. To have wxingress serve the IngressClass `nginx` of an existing
 ingress-nginx installation, read the [migration guide](https://wx-one.github.io/wxingress/migration/ingress-nginx/) first.
 
-Images: `ghcr.io/wx-one/wxingress:<version>`, for example `5.8.1-wx1`. The image contains
+Images: `ghcr.io/wx-one/wxingress:<version>`, for example `5.8.1-wx2`. The image contains
 NGINX 1.31.10 from nginx.org.
 
 ## What it is

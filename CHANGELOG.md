@@ -4,6 +4,16 @@ wxingress versions are `<NGINX Ingress Controller version>-wx<n>`: `5.7.1-wx5` i
 release based on NGINX Ingress Controller 5.7.1. The changes of NGINX Ingress Controller itself are on its
 [releases page](https://github.com/nginx/kubernetes-ingress/releases).
 
+## 5.8.1-wx2
+
+### Fixes
+
+- The admission webhook no longer refuses an Ingress that takes the host of a newer Ingress whose only host
+  that was, with "duplicate upstream" from its `nginx -t`. The older Ingress makes the server of the host its
+  own and the newer one is merged into it, so the newer one's config goes; the check kept its file in the
+  configuration it tested, whose upstreams the older one's config has as well. The controller itself
+  applied such a change correctly; only the webhook refused it.
+
 ## 5.8.1-wx1
 
 Based on NGINX Ingress Controller 5.8.1 (from 5.7.1). Upgrade with the chart 2.9.0; nothing in the values,
