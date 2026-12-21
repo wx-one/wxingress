@@ -692,8 +692,9 @@ func (a *addressing) staticAddresses(_ *graph.Gateway, _ *v1.Service) {}
 const endpointSliceManagedBy = "gateway.wxingress.wizardtales.com"
 
 // ensureEndpointSlices makes the EndpointSlices of a Gateway's Service: one
-// per address family of the controller's endpoints, with their addresses
-// and readiness, on the Service's nginx ports.
+// per address family of the controller's endpoints, with their addresses,
+// readiness and pods (targetRef, in the controller's namespace: what
+// monitoring reads the pod's labels from), on the Service's nginx ports.
 func (a *addressing) ensureEndpointSlices(ctx context.Context, svc *v1.Service) error {
 	var ports []discoveryv1.EndpointPort
 	for _, p := range svc.Spec.Ports {
@@ -711,6 +712,7 @@ func (a *addressing) ensureEndpointSlices(ctx context.Context, svc *v1.Service) 
 				Conditions: e.Conditions,
 				NodeName:   e.NodeName,
 				Zone:       e.Zone,
+				TargetRef:  e.TargetRef,
 			})
 		}
 	}
