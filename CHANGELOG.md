@@ -4,6 +4,22 @@ wxingress versions are `<NGINX Ingress Controller version>-wx<n>`: `5.7.1-wx5` i
 release based on NGINX Ingress Controller 5.7.1. The changes of NGINX Ingress Controller itself are on its
 [releases page](https://github.com/nginx/kubernetes-ingress/releases).
 
+## Unreleased
+
+### New
+
+- Images for `linux/arm64` as well as `linux/amd64`: one index under the version, each architecture built
+  on a runner of its own, signed and attested, and a release tarball per architecture. The runtime seed
+  of container.gov.de exists for amd64 only; the arm64 image carries its files (users, groups, trust
+  store) on `scratch`.
+- `reject-double-encoded-paths` in the ConfigMap: every server answers 400 to a request whose path holds
+  `%25`, an encoded `%`, before any location - `/%2569nternal` no longer reaches the backend as
+  `/%69nternal`. `nginx.org/reject-double-encoded-paths` on an Ingress turns it on or off for its hosts.
+  Off by default.
+- The EndpointSlices of a Gateway's Service name the controller's pods (`targetRef`), so monitoring that
+  reads the pods' labels finds them. The Service still has no selector; the Gateway API page shows how
+  to port-forward to a Gateway instead.
+
 ## 5.8.1-wx2
 
 ### Fixes

@@ -52,6 +52,18 @@ and the controller puts a free port back into the Service. A Service with the Ga
 controller did not create for this Gateway is never taken over: the Gateway stays without an address
 (`Programmed: False`, `AddressNotAssigned`) until it is deleted.
 
+The controller's pods are in another namespace, and a Service selects pods of its own namespace only, so
+the Service has no selector: the controller writes its EndpointSlices, with the addresses of its pods,
+their readiness and `targetRef` naming each pod (in the controller's namespace), which monitoring reads the
+pods' labels from. `kubectl port-forward svc/...` needs a selector and does not work on it; forward to the
+controller instead, on the NGINX port the Service names as the listener's `targetPort`:
+
+```sh
+port=$(kubectl -n <gateway namespace> get svc <gateway service> \
+  -o jsonpath='{.spec.ports[?(@.port==443)].targetPort}')
+kubectl -n <controller namespace> port-forward deploy/<controller> 8443:"$port"
+```
+
 `spec.infrastructure.labels` and `spec.infrastructure.annotations` of a Gateway are copied onto its
 Service, as the Gateway API intends. With a Service of type `LoadBalancer` these annotations reach the
 cloud provider's load balancer controller, so the owners of a Gateway can choose, for example, an

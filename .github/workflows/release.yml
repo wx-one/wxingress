@@ -23,8 +23,10 @@
 # push. The image and the chart are pushed to GHCR with GITHUB_TOKEN; no
 # secrets are needed.
 #
-# The image is linux/amd64 only: the controller binary is built for amd64 and
-# the metalang compiler image, which builds the data plane module, is amd64 only.
+# The image is built for linux/amd64 and linux/arm64, each on a runner of its
+# architecture (the data plane module is native code), pushed as
+# <version>-<arch> and joined into one index under <version> (and latest) by
+# the manifest job; the chart and the release name the index by its digest.
 #
 # Actions are pinned by commit; Dependabot (github-actions) proposes updates.
 
@@ -101,21 +103,26 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   image:
-    name: Image
+    name: Image (${{ matrix.arch }})
     needs: [validate, ci]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
     environment: ${{ needs.validate.outputs.push == 'true' && 'release' || '' }}
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
     permissions:
       contents: read
       packages: write
       id-token: write
       attestations: write
-    outputs:
-      digest: ${{ steps.push.outputs.digest }}
     env:
       VERSION: ${{ needs.validate.outputs.version }}
       PUSH: ${{ needs.validate.outputs.push }}
-      LATEST: ${{ needs.validate.outputs.latest }}
+      ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -128,19 +135,20 @@ jobs:
           cache: false
 
       - name: Version
-        run: echo "RELEASE=wxingress-$VERSION-linux-amd64" >>"$GITHUB_ENV"
+        run: echo "RELEASE=wxingress-$VERSION-linux-$ARCH" >>"$GITHUB_ENV"
 
       # build/Dockerfile.wxingress expects both in the build context:
       #   nginx-ingress                                  the controller binary
       #   dataplane/build/ngx_http_wxingress_module.so   the data plane module
+      # each the build of this runner's architecture
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: nginx-ingress
+          name: nginx-ingress-${{ matrix.arch }}
           path: .
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: dataplane
+          name: dataplane-${{ matrix.arch }}
           path: dataplane/build
 
       - name: Check the artifacts
@@ -167,10 +175,13 @@ jobs:
             --build-arg NGINX_OSS_VERSION="$NGINX_OSS_VERSION" \
             -t wxingress:ci .
           docker run --rm wxingress:ci -version
+          test "$(docker image inspect -f '{{.Architecture}}' wxingress:ci)" = "$ARCH"
 
       - name: The image's SBOM
         run: ci/sbom.sh image "out/$RELEASE.cdx.json" "$IMAGE:$VERSION" wxingress:ci > "out/$RELEASE.image.cdx.json"
 
+      # the image of this architecture under <version>-<arch>; the manifest
+      # job puts both under <version> (and latest) as one index
       - name: Push the image
         id: push
         if: env.PUSH == 'true'
@@ -180,18 +191,13 @@ jobs:
         run: |
           set -euo pipefail
           docker login ghcr.io -u "$ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
-          tags=("$VERSION")
-          [ "$LATEST" = true ] && tags+=(latest)
-          for tag in "${tags[@]}"; do
-            docker tag wxingress:ci "$IMAGE:$tag"
-            docker push -q "$IMAGE:$tag"
-          done
-          ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$VERSION")
+          docker tag wxingress:ci "$IMAGE:$VERSION-$ARCH"
+          docker push -q "$IMAGE:$VERSION-$ARCH"
+          ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$VERSION-$ARCH")
           digest=${ref#*@}
-          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest for $IMAGE:$VERSION"; exit 1; }
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest for $IMAGE:$VERSION-$ARCH"; exit 1; }
           echo "digest=$digest" >>"$GITHUB_OUTPUT"
-          echo "$IMAGE@$digest" > "out/$RELEASE.image-digest"
-          cat "out/$RELEASE.image-digest"
+          echo "$digest" > "out/$RELEASE.arch-digest"
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         if: env.PUSH == 'true'
@@ -211,9 +217,6 @@ jobs:
       - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
         if: env.PUSH == 'true'
 
-      # keyless: the certificate names this workflow and the tag;
-      # cosign verify --certificate-identity-regexp '^https://github.com/wx-one/wxingress/.github/workflows/release.yml@refs/tags/v' \
-      #   --certificate-oidc-issuer https://token.actions.githubusercontent.com ghcr.io/wx-one/wxingress@<digest>
       - name: Sign the image
         if: env.PUSH == 'true'
         env:
@@ -222,12 +225,89 @@ jobs:
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: release
+          name: release-${{ matrix.arch }}
           path: out/*
+
+  manifest:
+    name: Image index
+    needs: [validate, image]
+    if: needs.validate.outputs.push == 'true'
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      digest: ${{ steps.index.outputs.digest }}
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+      LATEST: ${{ needs.validate.outputs.latest }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: release-*
+          path: out
+          merge-multiple: true
+
+      # one index for both architectures under <version> (and latest): what
+      # the chart and the release name, by its digest
+      - name: The index
+        id: index
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          docker login ghcr.io -u "$ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
+          refs=()
+          for arch in amd64 arm64; do
+            digest=$(cat "out/wxingress-$VERSION-linux-$arch.arch-digest")
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest for $arch"; exit 1; }
+            refs+=("$IMAGE@$digest")
+          done
+          tags=(-t "$IMAGE:$VERSION")
+          [ "$LATEST" = true ] && tags+=(-t "$IMAGE:latest")
+          docker buildx imagetools create "${tags[@]}" "${refs[@]}"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest for $IMAGE:$VERSION"; exit 1; }
+          docker buildx imagetools inspect "$IMAGE@$digest"
+          echo "digest=$digest" >>"$GITHUB_OUTPUT"
+          mkdir -p index
+          echo "$IMAGE@$digest" > "index/wxingress-$VERSION.image-digest"
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.index.outputs.digest }}
+          push-to-registry: true
+
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+
+      # keyless: the certificate names this workflow and the tag;
+      # cosign verify --certificate-identity-regexp '^https://github.com/wx-one/wxingress/.github/workflows/release.yml@refs/tags/v' \
+      #   --certificate-oidc-issuer https://token.actions.githubusercontent.com ghcr.io/wx-one/wxingress@<digest>
+      # The index is signed here, each architecture's image in its image job.
+      - name: Sign the index
+        env:
+          DIGEST: ${{ steps.index.outputs.digest }}
+        run: cosign sign --yes "$IMAGE@$DIGEST"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-index
+          path: index/*
 
   chart:
     name: Helm chart
-    needs: [validate, image]
+    needs: [validate, image, manifest]
+    # after the index; a dry run has none (the manifest job is skipped) and
+    # packages the chart without a digest
+    if: >-
+      always() && needs.validate.result == 'success' && needs.image.result == 'success' &&
+      (needs.manifest.result == 'success' ||
+       (needs.manifest.result == 'skipped' && needs.validate.outputs.push != 'true'))
     runs-on: ubuntu-24.04
     environment: ${{ needs.validate.outputs.push == 'true' && 'release' || '' }}
     permissions:
@@ -236,7 +316,7 @@ jobs:
     env:
       VERSION: ${{ needs.validate.outputs.version }}
       PUSH: ${{ needs.validate.outputs.push }}
-      DIGEST: ${{ needs.image.outputs.digest }}
+      DIGEST: ${{ needs.manifest.outputs.digest }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -302,7 +382,7 @@ jobs:
   release:
     name: GitHub release
     if: needs.validate.outputs.push == 'true'
-    needs: [validate, image, chart]
+    needs: [validate, manifest, chart]
     runs-on: ubuntu-24.04
     environment: release
     permissions:
@@ -310,8 +390,9 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: release
+          pattern: release-*
           path: out
+          merge-multiple: true
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -331,7 +412,7 @@ jobs:
           [ "$LATEST" = true ] && also="$also and \`:latest\`"
           {
             echo "## Image"
-            echo "\`$image\` (also $also), on the hardened Debian 13 runtime seed of container.gov.de with NGINX from nginx.org's packages: no shell, no package manager. What it adds to the seed: \`.image.cdx.json\` (CycloneDX 1.6)."
+            echo "\`$image\` (also $also), for linux/amd64 and linux/arm64, on the hardened Debian 13 runtime seed of container.gov.de with NGINX from nginx.org's packages: no shell, no package manager. The seed is published for amd64 only; the arm64 image carries its files (users, groups, trust store) on scratch. What each adds: \`.image.cdx.json\` (CycloneDX 1.6)."
             echo
             echo "Signed with cosign (keyless) and with build provenance and SBOM attestations in the registry:"
             echo
@@ -344,9 +425,9 @@ jobs:
             echo "\`helm install wxingress oci://ghcr.io/wx-one/charts/wxingress\` (it deploys the image by digest), also attached as \`.tgz\`."
             echo
             echo "## Binaries"
-            echo "\`wxingress-*-linux-amd64.tar.gz\`: the controller \`nginx-ingress\` and the data plane module \`ngx_http_wxingress_module.so\` (for exactly the NGINX of the image), with the licences. SHA-256 in the \`.sha256\` file, SBOM (CycloneDX 1.6) in \`.cdx.json\`."
+            echo "\`wxingress-*-linux-amd64.tar.gz\` and \`wxingress-*-linux-arm64.tar.gz\`: the controller \`nginx-ingress\` and the data plane module \`ngx_http_wxingress_module.so\` (for exactly the NGINX of the image), with the licences. SHA-256 in the \`.sha256\` file, SBOM (CycloneDX 1.6) in \`.cdx.json\`."
           } > notes.md
-          rm out/*.image-digest
+          rm out/*.image-digest out/*.arch-digest
           gh release create "$TAG" out/* \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
