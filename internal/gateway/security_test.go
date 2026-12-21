@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -375,6 +376,64 @@ func TestRestrictiveAnnotationsOfARouteFailClosed(t *testing.T) {
 	for _, r := range onlyVS(t, build(t, testController(), b)).Spec.Routes {
 		if r.Action == nil || r.Action.Proxy == nil {
 			t.Errorf("enable-modsecurity false: %s answers %+v", r.Path, r.Action)
+		}
+	}
+}
+
+// A RegularExpression path reaches nginx as NGF writes it: without names of
+// groups, which nginx would make variables shared by every server (a route's
+// (?<uri>...) or a name of another server's map), and quoted the way nginx
+// reads it back. One that no VirtualServer path takes leaves out its rule,
+// not the VirtualServer of the host and the routes of others on it.
+func TestRegexPathsOfRoutesAreWrittenWithoutGroupNames(t *testing.T) {
+	t.Parallel()
+	regex := func(p string) []gatewayv1.HTTPRouteMatch {
+		return []gatewayv1.HTTPRouteMatch{{Path: &gatewayv1.HTTPPathMatch{
+			Type: ptr(gatewayv1.PathMatchRegularExpression), Value: ptr(p),
+		}}}
+	}
+	rule := func(p string) gatewayv1.HTTPRouteRule {
+		return gatewayv1.HTTPRouteRule{Matches: regex(p), BackendRefs: []gatewayv1.HTTPBackendRef{backend("svc", 80, 1)}}
+	}
+	c := testController()
+	b := newState().gateway("gw", httpListener("http", "example.com")).service("svc", 80).
+		route("named", nil, rule(`/a/(?<uri>[^/]+)`)).
+		route("quote", nil, rule(`/b"x`)).
+		route("backref", nil, rule(`/c/(?P<host>x)\k<host>`)).
+		route("escapes", nil, rule(`/d/\d+\.json`)).
+		route("backtick", nil, rule("/e/`x`")).
+		route("plain", nil, gatewayv1.HTTPRouteRule{Matches: []gatewayv1.HTTPRouteMatch{{Path: prefix("/ok")}},
+			BackendRefs: []gatewayv1.HTTPBackendRef{backend("svc", 80, 1)}})
+	res := build(t, c, b)
+	vs := onlyVS(t, res)
+
+	var paths []string
+	for _, r := range vs.Spec.Routes {
+		paths = append(paths, r.Path)
+	}
+	for _, want := range []string{
+		`~/a/([^/]+)`,
+		`~/b\"x`,
+		`~/d/\d+\.json`,
+		`/ok/`,
+	} {
+		if !slices.Contains(paths, want) {
+			t.Errorf("no route with the path %s; got %q", want, paths)
+		}
+	}
+	for _, p := range paths {
+		if strings.Contains(p, "?<") || strings.Contains(p, "?P<") || strings.Contains(p, "`") {
+			t.Errorf("the path %s reaches nginx with a group name or a backtick", p)
+		}
+	}
+	// a backtick, and the \g NGF writes for a named backreference, which
+	// PCRE knows and the VirtualServer's check does not: left out, with a
+	// warning, the VirtualServer and the other routes stay
+	for _, route := range []string{"backtick", "backref"} {
+		if !slices.ContainsFunc(res.Warnings, func(w string) bool {
+			return strings.Contains(w, "HTTPRoute "+appNs+"/"+route) && strings.Contains(w, "not served")
+		}) {
+			t.Errorf("no warning for the path of %s; got %q", route, res.Warnings)
 		}
 	}
 }

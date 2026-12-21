@@ -185,6 +185,7 @@ the Ingress, and the default is the ConfigMap's (see [ConfigMap](configmap.md)).
 | `nginx.org/http2` | HTTP/2 on the TLS listeners of the server. |
 | `nginx.org/ssl-ciphers`, `nginx.org/ssl-prefer-server-ciphers` | `ssl_ciphers` and `ssl_prefer_server_ciphers` of the server. |
 | `nginx.org/server-tokens` | `server_tokens` `on` or `off` (`true`/`false`). |
+| `nginx.org/reject-double-encoded-paths` | `true`/`false`: the ConfigMap's `reject-double-encoded-paths` for the hosts of this Ingress - on for them, or those hosts taken out. A setting of the server, so not on minions. |
 | `nginx.org/listen-ports`, `nginx.org/listen-ports-ssl` | Comma-separated ports the server listens on instead of 80 and 443; not on an Ingress without a host. |
 | `nginx.org/basic-auth-secret`, `nginx.org/basic-auth-realm` | Basic auth from a Secret of type `nginx.org/htpasswd`; the realm only with the Secret. |
 | `nginx.org/custom-http-errors` | Comma-separated codes or `4xx`/`5xx` of the upstreams sent to the Ingress's `spec.defaultBackend` (`proxy_intercept_errors`). |
@@ -232,7 +233,7 @@ Masters and minions (`nginx.org/mergeable-ingress-type`) keep NGINX Ingress Cont
 them, and other Ingresses of the host are rejected. A master ignores `nginx.org/rewrites`, `nginx.org/ssl-services`,
 `nginx.org/grpc-services`, `nginx.org/websocket-services`, `nginx.org/sticky-cookie-services`,
 `nginx.org/use-cluster-ip` and the health checks; a minion ignores the server-level annotations (`nginx.org/hsts`, `nginx.org/hsts-max-age`,
-`nginx.org/hsts-include-subdomains`, `nginx.org/ssl-redirect`, `ingress.kubernetes.io/ssl-redirect`, `nginx.org/redirect-to-https`, `nginx.org/http-redirect-code`, `nginx.org/server-tokens`,
+`nginx.org/hsts-include-subdomains`, `nginx.org/ssl-redirect`, `ingress.kubernetes.io/ssl-redirect`, `nginx.org/redirect-to-https`, `nginx.org/http-redirect-code`, `nginx.org/server-tokens`, `nginx.org/reject-double-encoded-paths`,
 `nginx.org/listen-ports*`, `nginx.org/server-snippets`, `nginx.org/ssl-ciphers`, `nginx.org/ssl-prefer-server-ciphers`,
 `nginx.org/http2`, `nginx.org/app-root`, `nginx.org/proxy-hide-headers`, `nginx.org/proxy-pass-headers`). Minions
 inherit the master's timeouts, buffers, upstream, rate-limit, `nginx.org/location-snippets`,

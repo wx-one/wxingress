@@ -1496,6 +1496,13 @@ func validateUnquotedPath(path string, fieldPath *field.Path) field.ErrorList {
 // validateRegexPath validates correctness of the string representing the path.
 // The modifier (~, ~*) and any separator whitespace are stripped before
 // compilation so we validate only the regex portion that nginx will parse.
+// IsValidRegexPath tells whether a VirtualServer takes the regex path (with
+// its ~ or ~*), for paths made from other resources - the routes of Gateways -
+// that leave out one path instead of making the whole VirtualServer invalid.
+func IsValidRegexPath(path string) bool {
+	return len(validateRegexPath(path, field.NewPath("path"))) == 0
+}
+
 func validateRegexPath(path string, fieldPath *field.Path) field.ErrorList {
 	regex := path
 	for _, mod := range []string{PathModifierRegexIC, PathModifierRegex} {

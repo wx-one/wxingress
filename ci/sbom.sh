@@ -140,9 +140,15 @@ image)
   # the base: the SEED argument of the Dockerfile, by digest
   base=$(sed -n 's/^ARG SEED=\(.*\)$/\1/p' "$here/build/Dockerfile.wxingress" | head -1)
   case "$base" in *@sha256:*) ;; *) echo "no SEED by digest in build/Dockerfile.wxingress" >&2; exit 1 ;; esac
-  comps+=("$(jq -n --arg s "$base" '
+  # the seed is published for amd64 only: the arm64 image is scratch with its
+  # files (build/Dockerfile.wxingress)
+  desc="hardened Debian 13 runtime seed of container.gov.de (Secure Government Container Initiative): a trust store and a nonroot user, no shell, no package manager; its own signed CycloneDX SBOM is attached to it in its registry"
+  if [ "$(docker image inspect -f '{{.Architecture}}' "$id")" != amd64 ]; then
+    desc="the files of the $desc (its amd64 image; it is published for no other architecture), on scratch: /etc/passwd, /etc/group and the trust store"
+  fi
+  comps+=("$(jq -n --arg s "$base" --arg d "$desc" '
     {type: "container", "bom-ref": "base-image", name: ($s | split("@")[0]), version: ($s | split("@")[1]),
-     description: "hardened Debian 13 runtime seed of container.gov.de (Secure Government Container Initiative): a trust store and a nonroot user, no shell, no package manager; its own signed CycloneDX SBOM is attached to it in its registry",
+     description: $d,
      externalReferences: [{type: "distribution", url: ("https://" + ($s | split("@")[0]))}]}')")
 
   app=$(jq -n --arg i "$image" --arg v "$(jq -r .metadata.component.version "$release")" '

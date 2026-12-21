@@ -148,43 +148,45 @@ type Server struct {
 	// RedirectAllTo makes the server answer every request with a redirect to it and the URI (from-to-www-redirect).
 	RedirectAllTo string
 	// ForceSSLRedirect redirects plain http to https also without TLS on the server (force-ssl-redirect).
-	ForceSSLRedirect       bool
-	DefaultServerReturn    string
-	HealthStatus           bool
-	HealthStatusURI        string
-	ServerTokens           string
-	Locations              []Location
-	EgressMTLS             *version2.EgressMTLS
-	SSL                    bool
-	SSLCertificate         string
-	SSLCertificateKey      string
-	SSLCiphers             string
-	SSLPreferServerCiphers bool
-	SSLRejectHandshake     bool
-	TLSPassthrough         bool
-	GRPCOnly               bool
-	IngressMTLS            *version2.IngressMTLS
-	HasGRPCLocations       bool
-	StatusZone             string
-	HTTP2                  bool
-	RedirectToHTTPS        bool
-	SSLRedirect            bool
-	HTTPRedirectCode       int
-	ProxyProtocol          bool
-	HSTS                   bool
-	HSTSMaxAge             int64
-	HSTSIncludeSubdomains  bool
-	HSTSPreload            bool
-	HSTSBehindProxy        bool
-	ProxyHideHeaders       []string
-	ProxyPassHeaders       []string
-	AddHeaders             []version2.AddHeader
-	Allow                  []string
-	Deny                   []string
-	OIDCProviderName       string
-	PoliciesErrorReturn    *version2.Return
-	LimitConnOptions       version2.LimitConnOptions
-	LimitConns             []version2.LimitConn
+	ForceSSLRedirect    bool
+	DefaultServerReturn string
+	HealthStatus        bool
+	HealthStatusURI     string
+	ServerTokens        string
+	// RejectDoubleEncodedPaths answers 400 where the path holds %25.
+	RejectDoubleEncodedPaths bool
+	Locations                []Location
+	EgressMTLS               *version2.EgressMTLS
+	SSL                      bool
+	SSLCertificate           string
+	SSLCertificateKey        string
+	SSLCiphers               string
+	SSLPreferServerCiphers   bool
+	SSLRejectHandshake       bool
+	TLSPassthrough           bool
+	GRPCOnly                 bool
+	IngressMTLS              *version2.IngressMTLS
+	HasGRPCLocations         bool
+	StatusZone               string
+	HTTP2                    bool
+	RedirectToHTTPS          bool
+	SSLRedirect              bool
+	HTTPRedirectCode         int
+	ProxyProtocol            bool
+	HSTS                     bool
+	HSTSMaxAge               int64
+	HSTSIncludeSubdomains    bool
+	HSTSPreload              bool
+	HSTSBehindProxy          bool
+	ProxyHideHeaders         []string
+	ProxyPassHeaders         []string
+	AddHeaders               []version2.AddHeader
+	Allow                    []string
+	Deny                     []string
+	OIDCProviderName         string
+	PoliciesErrorReturn      *version2.Return
+	LimitConnOptions         version2.LimitConnOptions
+	LimitConns               []version2.LimitConn
 
 	HealthChecks map[string]HealthCheck
 

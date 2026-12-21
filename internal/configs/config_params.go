@@ -115,8 +115,10 @@ type ConfigParams struct {
 	// -ingress-nginx-defaults), in every server of an Ingress or VirtualServer
 	// whatever its snippets; the source ranges of an Ingress replace them in
 	// its locations, as in ingress-nginx.
-	GlobalAccessRules            []string
-	ServerTokens                 string
+	GlobalAccessRules []string
+	ServerTokens      string
+	// RejectDoubleEncodedPaths answers 400 to a request whose path holds %25 (reject-double-encoded-paths).
+	RejectDoubleEncodedPaths     bool
 	ServerSSLCiphers             string
 	ServerSSLPreferServerCiphers bool
 	SlowStart                    string

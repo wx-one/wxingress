@@ -10182,3 +10182,29 @@ func TestExecuteTemplate_ForIngressWithStrippedAuthResponseHeaders(t *testing.T)
 		})
 	}
 }
+
+// TestExecuteTemplate_ForIngressWithRejectDoubleEncodedPaths: with
+// reject-double-encoded-paths the server answers 400 before any location when
+// its path holds %25 - in the OSS and the Plus template alike.
+func TestExecuteTemplate_ForIngressWithRejectDoubleEncodedPaths(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		tmpl *template.Template
+	}{{"oss", newNGINXIngressTmpl(t)}, {"plus", newNGINXPlusIngressTmpl(t)}} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := ingressCfg
+			cfg.Servers = slices.Clone(ingressCfg.Servers)
+			cfg.Servers[0].RejectDoubleEncodedPaths = true
+			buf := &bytes.Buffer{}
+			if err := tc.tmpl.Execute(buf, cfg); err != nil {
+				t.Fatal(err)
+			}
+			want := "if ($request_uri ~ \"^[^?]*%25\") {\n\t\treturn 400;\n\t}"
+			if !strings.Contains(buf.String(), want) {
+				t.Errorf("no %%25 check in\n%s", buf.String())
+			}
+			snaps.MatchSnapshot(t, buf.String())
+		})
+	}
+}

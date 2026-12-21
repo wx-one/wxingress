@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -20,8 +21,11 @@ import (
 
 	"github.com/wx-one/wxingress/internal/gateway/extras"
 	"github.com/wx-one/wxingress/internal/nginx"
+	ngxvalidation "github.com/wx-one/wxingress/internal/third_party/ngf/controller/nginx/config/validation"
 	"github.com/wx-one/wxingress/internal/third_party/ngf/controller/state/dataplane"
 	"github.com/wx-one/wxingress/internal/third_party/ngf/controller/state/graph"
+	internalvalidation "github.com/wx-one/wxingress/internal/validation"
+	"github.com/wx-one/wxingress/pkg/apis/configuration/validation"
 )
 
 const (
@@ -577,9 +581,65 @@ func (m *routeMapper) addLocations(rules []dataplane.PathRule, add func(path str
 				add("="+r.Path, r, false)
 			}
 		case dataplane.PathTypeRegularExpression:
-			add("~"+r.Path, r, false)
+			path, ok := regexLocation(r.Path)
+			if !ok {
+				m.warnings = append(m.warnings, fmt.Sprintf("the RegularExpression path %q of %s is not served: "+
+					"a VirtualServer path cannot hold it", r.Path, ruleSources(r)))
+				continue
+			}
+			add(path, r, false)
 		}
 	}
+}
+
+// regexLocation is the VirtualServer path of a RegularExpression path rule.
+// It is the pattern NGF writes for it (NginxRegexLocationPattern): nginx makes
+// every name of a capturing group a variable that all servers share, so a
+// route could set $uri or a variable of another server's config, and NGF
+// turns named groups into numbered ones, which match the same. generatePath
+// renders a regex location in double quotes, so the pattern is escaped for
+// them as nginx reads it back to PCRE: a quote and a backslash before one of
+// nginx's escapes are escaped, every other backslash is PCRE's. ok is false
+// for a pattern no VirtualServer path takes (a backtick, a character that is
+// not printable, PCRE that regexp2 does not know, such as the \g NGF writes
+// for a named backreference): its rule is left out, rather than make the
+// VirtualServer of the host, and so the routes of others on it, invalid.
+func regexLocation(path string) (string, bool) {
+	token, err := ngxvalidation.NginxRegexLocationPattern(path)
+	if err != nil {
+		return "", false
+	}
+	pcre := []rune(internalvalidation.UnescapeNGINXToken(token))
+	var b strings.Builder
+	b.WriteString("~")
+	for i, c := range pcre {
+		switch {
+		case c == '`' || !unicode.IsPrint(c):
+			return "", false
+		case c == '"':
+			b.WriteString(`\"`)
+		case c == '\\' && (i == len(pcre)-1 || strings.ContainsRune(`"'\\trn`, pcre[i+1])):
+			b.WriteString(`\\`)
+		default:
+			b.WriteRune(c)
+		}
+	}
+	if !validation.IsValidRegexPath(b.String()) {
+		return "", false
+	}
+	return b.String(), true
+}
+
+// ruleSources names the routes a path rule comes from.
+func ruleSources(r *dataplane.PathRule) string {
+	var names []string
+	for _, mr := range r.MatchRules {
+		if mr.Source != nil {
+			names = append(names, "HTTPRoute "+mr.Source.Namespace+"/"+mr.Source.Name)
+		}
+	}
+	slices.Sort(names)
+	return strings.Join(slices.Compact(names), ", ")
 }
 
 // locationRoutes are the routes of the locations, in the order of their paths.

@@ -1310,6 +1310,7 @@ func (vsc *virtualServerConfigurator) GenerateVirtualServerConfig(
 			ProxyProtocol:             vsc.cfgParams.ProxyProtocol,
 			SSL:                       sslConfig,
 			ServerTokens:              vsc.cfgParams.ServerTokens,
+			RejectDoubleEncodedPaths:  vsc.cfgParams.RejectDoubleEncodedPaths,
 			SetRealIPFrom:             vsc.cfgParams.SetRealIPFrom,
 			RealIPHeader:              vsc.cfgParams.RealIPHeader,
 			RealIPRecursive:           vsc.cfgParams.RealIPRecursive,

@@ -4,6 +4,52 @@ wxingress versions are `<NGINX Ingress Controller version>-wx<n>`: `5.7.1-wx5` i
 release based on NGINX Ingress Controller 5.7.1. The changes of NGINX Ingress Controller itself are on its
 [releases page](https://github.com/nginx/kubernetes-ingress/releases).
 
+## 5.8.2-wx1
+
+Based on NGINX Ingress Controller 5.8.2 (from 5.8.1). Upgrade everywhere: NGINX 1.31.11 with the fixes of
+9 December 2026, and fixes of NGINX Gateway Fabric 2.9.2 for HTTPRoutes. Upgrade with the chart 2.9.2;
+nothing in the values, the annotations or the ConfigMap needs to change.
+
+### Fixes
+
+- NGINX 1.31.11 (from 1.31.10) in the image and for the data plane module. It fixes CVE-2026-141128, a
+  worker crash with TLS 1.3 when a connection goes to keepalive with a write pending, which concerns every
+  HTTPS host; CVE-2026-141135, a use-after-free with HTTP/3 and OCSP stapling; CVE-2026-137663, a
+  use-after-free with a subrequest while the request body is discarded; and CVE-2026-141132 (FastCGI, SCGI
+  and uwsgi backends with `underscores_in_headers`), CVE-2026-141133 (`$document_root` with variables in
+  `root` or `alias`) and CVE-2026-141138 (the mp4 module), which wxingress reaches only through snippets.
+  It also fixes HTTP/2 flow control, HTTP/3 and the resolver.
+- The RegularExpression path of an HTTPRoute reaches NGINX without the names of its groups, as NGINX Gateway
+  Fabric 2.9.2 writes it (CVE-2026-136269). NGINX makes each name a variable that all servers share: a
+  route with `(?<uri>...)` made every reload fail, and a name of another variable set it for others. A path
+  with `"` no longer makes the VirtualServer of its host invalid, with the routes of other HTTPRoutes on
+  it; a path a VirtualServer cannot hold leaves out its rule, with a warning in the controller's log.
+- The Gateway API graph follows NGINX Gateway Fabric 2.9.2 (from 2.9.1): a RequestMirror whose backendRef
+  is not a valid name makes its rule invalid (CVE-2026-133570). Its other fixes are in parts wxingress does
+  not use.
+- The Gateway API is v1.7.1 (from v1.7.0), whose fixes concern the experimental ExternalAuth filter, which
+  wxingress does not serve; `controller.gatewayAPI.installCRDs` installs the CRDs of v1.7.1, which differ
+  only in their bundle version.
+- The ModSecurity page builds an image that works: its Dockerfile installed libmodsecurity with `apt-get`
+  in the wxingress image, which has no shell and no package manager. It now puts the module, the
+  libraries it lacks and the rules together in the build stage and copies them into the image.
+- The dependencies of NGINX Ingress Controller 5.8.2: the Kubernetes libraries 0.37.3, OpenTelemetry
+  1.48.0, golang.org/x/crypto 0.60.0, golang.org/x/net 0.63.0, gRPC 1.85.0 and others.
+
+### New
+
+- Images for `linux/arm64` as well as `linux/amd64`: one index under the version, each architecture built
+  on a runner of its own, signed and attested, and a release tarball per architecture. The runtime seed
+  of container.gov.de exists for amd64 only; the arm64 image carries its files (users, groups, trust
+  store) on `scratch`.
+- `reject-double-encoded-paths` in the ConfigMap: every server answers 400 to a request whose path holds
+  `%25`, an encoded `%`, before any location - `/%2569nternal` no longer reaches the backend as
+  `/%69nternal`. `nginx.org/reject-double-encoded-paths` on an Ingress turns it on or off for its hosts.
+  Off by default.
+- The EndpointSlices of a Gateway's Service name the controller's pods (`targetRef`), so monitoring that
+  reads the pods' labels finds them. The Service still has no selector; the Gateway API page shows how
+  to port-forward to a Gateway instead.
+
 ## 5.8.1-wx2
 
 ### Fixes

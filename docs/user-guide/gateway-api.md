@@ -13,7 +13,7 @@ wxingress contains as a copy. The NGINX configuration is wxingress's own.
 
 | | |
 |---|---|
-| Gateway API version | v1.7.0, standard channel |
+| Gateway API version | v1.7.1, standard channel |
 | Routes | HTTPRoute, GRPCRoute, TLSRoute, TCPRoute, UDPRoute |
 | ListenerSet | listeners and certificates of other namespaces, on the default Gateway too ([below](#listeners-of-other-namespaces-listenersets)) |
 | HTTPRoute extended features | method, query and port matching, response header modification, path and host rewrite, path and port redirect, and more |
@@ -51,6 +51,18 @@ the same port, the Service that was written to first keeps it. A port that fails
 and the controller puts a free port back into the Service. A Service with the Gateway's name that the
 controller did not create for this Gateway is never taken over: the Gateway stays without an address
 (`Programmed: False`, `AddressNotAssigned`) until it is deleted.
+
+The controller's pods are in another namespace, and a Service selects pods of its own namespace only, so
+the Service has no selector: the controller writes its EndpointSlices, with the addresses of its pods,
+their readiness and `targetRef` naming each pod (in the controller's namespace), which monitoring reads the
+pods' labels from. `kubectl port-forward svc/...` needs a selector and does not work on it; forward to the
+controller instead, on the NGINX port the Service names as the listener's `targetPort`:
+
+```sh
+port=$(kubectl -n <gateway namespace> get svc <gateway service> \
+  -o jsonpath='{.spec.ports[?(@.port==443)].targetPort}')
+kubectl -n <controller namespace> port-forward deploy/<controller> 8443:"$port"
+```
 
 `spec.infrastructure.labels` and `spec.infrastructure.annotations` of a Gateway are copied onto its
 Service, as the Gateway API intends. With a Service of type `LoadBalancer` these annotations reach the

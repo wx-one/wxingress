@@ -2,10 +2,15 @@
 #
 #   go-test          gofmt check, test certificates (make secrets) and
 #                    make test, with helm for the chart snapshot tests
-#   go-build         the controller binary nginx-ingress (CGO_ENABLED=0)
+#   go-build         the controller binary nginx-ingress (CGO_ENABLED=0),
+#                    for amd64 and arm64
 #   dataplane-build  the data plane module and an nginx beside it, built with
-#                    dataplane/build.sh and the metalang compiler
-#   dataplane-test   dataplane/tests/upstream-api.sh against that nginx
+#                    dataplane/build.sh and the metalang compiler, on an amd64
+#                    and an arm64 runner (ubuntu-24.04-arm): the module is
+#                    native code and metalang lowers against the headers of
+#                    the machine it runs on
+#   dataplane-test   dataplane/tests/upstream-api.sh against that nginx, on
+#                    each architecture
 #   helm             helm lint and helm package for charts/wxingress
 #
 # Nothing is pushed or deployed here. release.yml calls this workflow for a
@@ -48,7 +53,7 @@ env:
   # repository variable META_IMAGE or the workflow_dispatch input try another,
   # by digest, in runs of this workflow only - never when release.yml calls it.
   # must match NGINX_VERSION in dataplane/build.sh
-  NGINX_OSS_VERSION: 1.31.10
+  NGINX_OSS_VERSION: 1.31.11
 
 jobs:
   go-test:
@@ -84,8 +89,11 @@ jobs:
         run: make test
 
   go-build:
-    name: Controller binary
+    name: Controller binary (${{ matrix.arch }})
     runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -101,22 +109,31 @@ jobs:
       - name: Build
         run: |
           IC_VERSION=$(git describe --tags --always --dirty)
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
+          CGO_ENABLED=0 GOOS=linux GOARCH=${{ matrix.arch }} go build -trimpath \
             -ldflags "-s -w -X main.version=${IC_VERSION}" \
             -o nginx-ingress ./cmd/nginx-ingress
-          ./nginx-ingress -version
+          go version -m nginx-ingress | grep -q "GOARCH=${{ matrix.arch }}$"
+          if [ "${{ matrix.arch }}" = amd64 ]; then ./nginx-ingress -version; fi
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: nginx-ingress
+          name: nginx-ingress-${{ matrix.arch }}
           path: nginx-ingress
           retention-days: 7
 
   dataplane-build:
-    name: Data plane build
+    name: Data plane build (${{ matrix.arch }})
     # metalang lowers against the headers of the compiler its image was built
-    # with: ubuntu:24.04, so the runner is ubuntu-24.04 and uses its gcc
-    runs-on: ubuntu-24.04
+    # with: ubuntu:24.04, so the runner is ubuntu-24.04 and uses its gcc - the
+    # arm64 one for arm64, where ci/meta-image's index has its arm64 image
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -171,11 +188,12 @@ jobs:
           grep -E '^[^ ]+:[0-9]+: note: ' dataplane/build/lower.log |
             sed -E 's#^.*/dataplane/build/main.c:([0-9]+): note: (.*)$#::warning title=meta (lowered main.c line \1)::\2#' || true
           echo "${META_IMAGE%@*}@$META_DIGEST" > dataplane/build/META-IMAGE
+          file dataplane/build/ngx_http_wxingress_module.so
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: dataplane
+          name: dataplane-${{ matrix.arch }}
           path: |
             dataplane/build/ngx_http_wxingress_module.so
             dataplane/build/nginx/sbin/nginx
@@ -185,9 +203,16 @@ jobs:
           retention-days: 7
 
   dataplane-test:
-    name: Data plane test
+    name: Data plane test (${{ matrix.arch }})
     needs: dataplane-build
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
     # the same Debian release the image runs on, so the nginx built in the
     # metalang image finds its libraries
     container:
@@ -199,7 +224,7 @@ jobs:
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: dataplane
+          name: dataplane-${{ matrix.arch }}
           path: dataplane/build
 
       - name: Upstream API test

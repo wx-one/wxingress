@@ -21,8 +21,10 @@
 #   5. applies hack/ngf-patches/*.patch in name order (listed with their
 #      reasons in docs/developer/upstream.md),
 #   6. raises go.mod to at least NGF's versions of the modules the closure
-#      shares with it (gateway-api pinned to exactly NGF's version, see 2.3),
-#      runs go mod tidy,
+#      shares with it, gateway-api to exactly NGF's version (the copy is
+#      built and tested against its types) unless GATEWAY_API names a later
+#      patch release of the same minor version, which then is checked the
+#      same way and recorded in VERSION; runs go mod tidy,
 #   7. writes the standard channel CRDs of that gateway-api version to
 #      deployments/gateway-api/standard-install.yaml, and builds and tests
 #      the copied packages.
@@ -38,6 +40,9 @@ patches=$repo/hack/ngf-patches
 ngf_mod=github.com/nginx/nginx-gateway-fabric/v2
 our_mod=github.com/wx-one/wxingress/internal/third_party/ngf
 url=${NGF_URL:-https://github.com/nginx/nginx-gateway-fabric.git}
+# a later patch release of NGF's Gateway API version, e.g. one with fixes
+# NGF has not taken yet; empty: exactly NGF's
+gw_override=${GATEWAY_API:-}
 
 # Packages whose closure is copied:
 #   graph       Gateway API semantics: attachment, hostnames, ReferenceGrants,
@@ -142,6 +147,7 @@ tree_sha=$(cd "$dest" && find . -type f ! -name VERSION -printf '%P\n' | LC_ALL=
 	echo "tag: $tag"
 	echo "commit: $commit"
 	echo "gateway-api: $(cd "$src" && go list -m -f '{{.Version}}' sigs.k8s.io/gateway-api)"
+	[[ -z $gw_override ]] || echo "gateway-api-override: $gw_override"
 	echo "tree-sha256: $tree_sha"
 	echo "patches:"
 	for p in "${applied[@]}"; do echo "  - $p"; done
@@ -159,6 +165,15 @@ for m in sigs.k8s.io/controller-runtime sigs.k8s.io/gateway-api-inference-extens
 	ver_ge "$ours" "$theirs" || go get "$m@$theirs"
 done
 gw=$(cd "$src" && go list -m -f '{{.Version}}' sigs.k8s.io/gateway-api)
+if [[ -n $gw_override ]]; then
+	# same major and minor, a later patch: v1.7.0 -> v1.7.1, never v1.8.0
+	if [[ ${gw_override%.*} != "${gw%.*}" ]] || ! ver_ge "$gw_override" "$gw" ||
+		[[ ! $gw_override =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+		echo "sync-ngf: GATEWAY_API=$gw_override is not a patch release of NGF's $gw" >&2
+		exit 1
+	fi
+	gw=$gw_override
+fi
 [[ $(go list -m -f '{{.Version}}' sigs.k8s.io/gateway-api) == "$gw" ]] || go get "sigs.k8s.io/gateway-api@$gw"
 go mod tidy
 

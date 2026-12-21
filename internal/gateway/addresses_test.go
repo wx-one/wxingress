@@ -58,8 +58,10 @@ func newOwnAddressController(t *testing.T) *ownAddressController {
 		ObjectMeta:  metav1.ObjectMeta{Namespace: ctrlNs, Name: "wxi-abc", Labels: map[string]string{discoveryv1.LabelServiceName: "wxi"}},
 		AddressType: discoveryv1.AddressTypeIPv4,
 		Endpoints: []discoveryv1.Endpoint{
-			{Addresses: []string{"10.0.0.2"}, Conditions: discoveryv1.EndpointConditions{Ready: &ready}},
-			{Addresses: []string{"10.0.0.1"}, Conditions: discoveryv1.EndpointConditions{Ready: &ready}},
+			{Addresses: []string{"10.0.0.2"}, Conditions: discoveryv1.EndpointConditions{Ready: &ready},
+				TargetRef: &v1.ObjectReference{Kind: "Pod", Namespace: ctrlNs, Name: "wxi-2", UID: "uid-2"}},
+			{Addresses: []string{"10.0.0.1"}, Conditions: discoveryv1.EndpointConditions{Ready: &ready},
+				TargetRef: &v1.ObjectReference{Kind: "Pod", Namespace: ctrlNs, Name: "wxi-1", UID: "uid-1"}},
 		},
 	})
 	c.endpointSlices = discoverylisters.NewEndpointSliceLister(slices)
@@ -129,6 +131,10 @@ func TestGatewaysGetAddressesOfTheirOwn(t *testing.T) {
 	}
 	if slice.Labels[discoveryv1.LabelServiceName] != svc.Name || len(slice.Endpoints) != 2 || slice.Endpoints[0].Addresses[0] != "10.0.0.1" || len(slice.Ports) != 2 {
 		t.Errorf("EndpointSlice %+v", slice)
+	}
+	// the pods, in the controller's namespace, for monitoring that reads their labels
+	if ref := slice.Endpoints[0].TargetRef; ref == nil || ref.Kind != "Pod" || ref.Namespace != ctrlNs || ref.Name != "wxi-1" {
+		t.Errorf("targetRef %+v", ref)
 	}
 	if svc.Labels[LabelGatewayName] != "gw" || svc.Annotations[AnnotationGateway] != gwNs+"/gw" {
 		t.Errorf("labels %v annotations %v", svc.Labels, svc.Annotations)

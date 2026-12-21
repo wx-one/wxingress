@@ -139,6 +139,7 @@ var minionDenylist = map[string]bool{
 	"nginx.org/hsts-max-age":                            true,
 	"nginx.org/hsts-include-subdomains":                 true,
 	"nginx.org/server-tokens":                           true,
+	"nginx.org/reject-double-encoded-paths":             true,
 	"nginx.org/listen-ports":                            true,
 	"nginx.org/listen-ports-ssl":                        true,
 	"nginx.org/server-snippets":                         true,
@@ -272,6 +273,16 @@ func parseAnnotations(ingEx *IngressEx, baseCfgParams *ConfigParams, isPlus bool
 			if serverTokens {
 				cfgParams.ServerTokens = "on"
 			}
+		}
+	}
+
+	// the ConfigMap's reject-double-encoded-paths for the servers of this
+	// Ingress, either way: on for a host, or a host taken out
+	if reject, exists, err := GetMapKeyAsBool(ingEx.Ingress.Annotations, "nginx.org/reject-double-encoded-paths", ingEx.Ingress); exists {
+		if err != nil {
+			nl.Error(l, err)
+		} else {
+			cfgParams.RejectDoubleEncodedPaths = reject
 		}
 	}
 

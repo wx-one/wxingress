@@ -7,7 +7,7 @@ context.
 | | |
 |---|---|
 | Chart | `oci://ghcr.io/wx-one/charts/wxingress` |
-| Image | `ghcr.io/wx-one/wxingress:<version>`, for example `5.8.1-wx2`, signed with cosign |
+| Image | `ghcr.io/wx-one/wxingress:<version>`, for example `5.8.2-wx1`, signed with cosign |
 | Kubernetes | 1.25 or newer (tested on 1.31 and 1.32) |
 | Helm | 3.8 or newer (OCI support) |
 
@@ -172,13 +172,16 @@ Every release on [GitHub](https://github.com/wx-one/wxingress/releases) carries:
 
 | File | What it is |
 |---|---|
-| `wxingress-<version>-linux-amd64.tar.gz` | the controller binary and the data plane module, with the licences |
-| `wxingress-<version>-linux-amd64.sha256` | its SHA-256 |
-| `wxingress-<version>-linux-amd64.cdx.json` | the SBOM of the release (CycloneDX 1.6): the Go modules of the controller, the libcurl and meta runtime in the data plane module, and the NGINX it is built for |
-| `wxingress-<version>-linux-amd64.image.cdx.json` | the SBOM of what the image adds to its base: the release, NGINX and its modules from nginx.org, the Debian packages its libraries are copied from, and the base image by digest (it carries a signed SBOM of its own) |
+| `wxingress-<version>-linux-<arch>.tar.gz` | the controller binary and the data plane module, with the licences, for `amd64` and for `arm64` |
+| `wxingress-<version>-linux-<arch>.sha256` | its SHA-256 |
+| `wxingress-<version>-linux-<arch>.cdx.json` | the SBOM of the release (CycloneDX 1.6): the Go modules of the controller, the libcurl and meta runtime in the data plane module, and the NGINX it is built for |
+| `wxingress-<version>-linux-<arch>.image.cdx.json` | the SBOM of what the image of that architecture adds to its base: the release, NGINX and its modules from nginx.org, the Debian packages its libraries are copied from, and the base image by digest (it carries a signed SBOM of its own) |
 | `wxingress-<chart version>.tgz` | the Helm chart |
 
-The release notes name the image by its digest, and the chart of a release deploys it by that digest.
+The image is one index for `linux/amd64` and `linux/arm64`. Its base, the runtime seed of container.gov.de,
+is published for amd64 only; the arm64 image carries the seed's files (users, groups, trust store) on
+`scratch`. The release notes name the index by its digest, and the chart of a release deploys it by that
+digest.
 To deploy exactly that image with another chart version:
 
 ```sh

@@ -5983,3 +5983,41 @@ func TestVirtualServerForNginxPlusWithOIDCAndAuthResponseHeaders(t *testing.T) {
 
 	snaps.MatchSnapshot(t, conf)
 }
+
+// TestExecuteVirtualServerTemplate_RejectDoubleEncodedPaths: with
+// reject-double-encoded-paths the server of a VirtualServer (and of a Gateway,
+// which is rendered as one) answers 400 before any location when its path
+// holds %25 - in the OSS and the Plus template alike.
+func TestExecuteVirtualServerTemplate_RejectDoubleEncodedPaths(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		executor *TemplateExecutor
+	}{{"oss", newTmplExecutorNGINX(t)}, {"plus", newTmplExecutorNGINXPlus(t)}} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := VirtualServerConfig{
+				Upstreams: []Upstream{{Name: "upstream1", Servers: []UpstreamServer{{Address: "10.0.0.20:8001"}}}},
+				Server: Server{
+					ServerName:               "example.com",
+					StatusZone:               "example.com",
+					ServerTokens:             "off",
+					RejectDoubleEncodedPaths: true,
+					Locations:                []Location{{Path: "/", ProxyPass: "http://upstream1", ServiceName: "svc"}},
+				},
+			}
+			data, err := tc.executor.ExecuteVirtualServerTemplate(&cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "if ($request_uri ~ \"^[^?]*%25\") {\n        return 400;\n    }"
+			if !strings.Contains(string(data), want) {
+				t.Errorf("no %%25 check in\n%s", data)
+			}
+			snaps.MatchSnapshot(t, string(data))
+			cfg.Server.RejectDoubleEncodedPaths = false
+			if data, _ := tc.executor.ExecuteVirtualServerTemplate(&cfg); strings.Contains(string(data), "%25") {
+				t.Errorf("a %%25 check without the option:\n%s", data)
+			}
+		})
+	}
+}

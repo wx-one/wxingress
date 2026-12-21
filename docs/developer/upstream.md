@@ -9,7 +9,7 @@ wxingress follows two upstream projects. Both are licensed under the Apache Lice
 
 ## NGINX Ingress Controller
 
-wxingress is a fork of NGINX Ingress Controller, based on 5.8.1 since 5.8.1-wx1 (5.7.1 before), and merges new upstream releases. What wxingress
+wxingress is a fork of NGINX Ingress Controller, based on 5.8.2 since 5.8.2-wx1 (5.8.1 before), and merges new upstream releases. What wxingress
 removes or replaces:
 
 - **Telemetry** is removed (`internal/telemetry` must not exist; a test checks it).
@@ -51,6 +51,14 @@ The script clones NGF at the tag, copies the package closure of the graph, rewri
 applies the patches, raises `go.mod` to NGF's versions where needed (the Gateway API module exactly to
 NGF's), writes the matching standard channel CRDs to `deployments/gateway-api/standard-install.yaml`, and
 builds and tests the copy. Re-running it with the same tag changes nothing.
+
+When the Gateway API has a patch release NGF has not taken yet, `GATEWAY_API` names it: only a later patch
+of NGF's minor version is accepted, the copy is built and tested against it, and `VERSION` records it as
+`gateway-api-override`. Since 5.8.2-wx1 that is v1.7.1 on NGF 2.9.2 (v1.7.0):
+
+```sh
+GATEWAY_API=v1.7.1 hack/sync-ngf.sh v2.9.2
+```
 
 ## The ingress-nginx corpus
 

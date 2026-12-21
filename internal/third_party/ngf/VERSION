@@ -1,9 +1,10 @@
 # Copied by hack/sync-ngf.sh - do not edit anything below this directory.
 repository: https://github.com/nginx/nginx-gateway-fabric.git
-tag: v2.9.1
-commit: 701a744b96f9d0aaaef5901206b96c033939aed6
+tag: v2.9.2
+commit: 6afc0aa2be61783f0e2c5816bb691d1245a121fe
 gateway-api: v1.7.0
-tree-sha256: 8dc3cddaafcd47fe09fccc153ec590c9939084b709b77a1c846542c15f804e19
+gateway-api-override: v1.7.1
+tree-sha256: ae9e260c59a12a55e68dc3090ec9b5663e360933da846a0d3e69c659e5a4d110
 patches:
   - 0001-s3-client-behind-build-tag.patch
 packages:

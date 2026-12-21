@@ -14,7 +14,11 @@
 #             them (and libgcc_s), the controller, the templates, the
 #             licences, and the list of Debian and nginx.org packages those
 #             files came from (/usr/share/doc/wxingress/PACKAGES, for the SBOM)
-#   final     the seed with /rootfs on top
+#   final     the seed with /rootfs on top. The seed is published for amd64
+#             only; on arm64 the final stage is scratch with the seed's own
+#             files - /etc/passwd, /etc/group and the trust store, nothing that
+#             depends on the architecture - taken from its amd64 image, so the
+#             two images have the same files but for the binaries
 #
 # The controller runs nginx without a shell, so the image has none. Binaries,
 # templates, njs scripts and libraries are root's and read-only; what the
@@ -27,7 +31,12 @@
 #   dataplane/build/ngx_http_wxingress_module.so     the data plane module
 #
 #   docker build -f build/Dockerfile.wxingress --build-arg IC_VERSION=<v> -t wxingress:<v> .
+#
+# for arm64 on an arm64 host (CI builds each architecture on its own runner):
+# the same command; the controller binary and the module must be arm64 builds.
 
+# the only platform the seed is published for
+ARG SEED_PLATFORM=linux/amd64
 ARG SEED=registry.opencode.de/oci-community/images/auswaertiges-amt/debian:13.7@sha256:e6a784c10fcb9e6748815e6838b8c71a2f099846131232ddf17581fa518aacc9
 
 # the Debian snapshot the seed's builder uses
@@ -36,7 +45,7 @@ FROM debian:trixie-20260918@sha256:9cc080028c43b27d2074d63a5f9caf7166d7314949656
 ARG OSS_PACKAGE_REPO=packages.nginx.org
 # must match NGINX_VERSION in dataplane/build.sh: nginx takes the module only
 # if it is built against exactly its version
-ARG NGINX_OSS_VERSION=1.31.10
+ARG NGINX_OSS_VERSION=1.31.11
 
 # nginx.org's signing key, by its SHA-256; its fingerprints are checked below
 # against those nginx.org publishes (https://nginx.org/en/linux_packages.html).
@@ -109,7 +118,7 @@ RUN set -eu; \
 	for f in /usr/sbin/nginx /usr/sbin/nginx-debug /usr/lib/nginx/modules/*.so; do \
 		ldd "$f" | awk '/=>/ {print $3} /^\t\// {print $1}'; \
 	done | sort -u > /libs; \
-	echo /lib/x86_64-linux-gnu/libgcc_s.so.1 >> /libs; \
+	echo /lib/$(uname -m)-linux-gnu/libgcc_s.so.1 >> /libs; \
 	if grep -q 'not found' /libs; then cat /libs; exit 1; fi; \
 	for l in $(sort -u /libs); do \
 		mkdir -p "$r$(dirname "$l")"; cp -L "$l" "$r$l"; \
@@ -142,7 +151,17 @@ RUN set -eu; \
 	done; \
 	find $r -exec touch -h -d @0 {} +
 
-FROM ${SEED}
+# the seed's files, whatever the build's platform: they are the same on every
+# architecture (see the head of this file)
+FROM --platform=${SEED_PLATFORM} ${SEED} AS seed
+
+FROM ${SEED} AS final-amd64
+
+FROM scratch AS final-arm64
+COPY --from=seed / /
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+FROM final-${TARGETARCH}
 
 ARG IC_VERSION
 ARG SEED

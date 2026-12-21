@@ -1829,3 +1829,30 @@ func TestParseAnnotationsProxyHTTPVersion(t *testing.T) {
 		})
 	}
 }
+
+// TestParseAnnotationsRejectDoubleEncodedPaths: the annotation wins over the
+// ConfigMap in both directions - a host taken out, or one turned on.
+func TestParseAnnotationsRejectDoubleEncodedPaths(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		configMap  bool
+		annotation string
+		want       bool
+	}{
+		{configMap: true, want: true},
+		{configMap: true, annotation: "false", want: false},
+		{configMap: false, annotation: "true", want: true},
+		{configMap: true, annotation: "not a bool", want: true},
+	} {
+		annotations := map[string]string{}
+		if test.annotation != "" {
+			annotations["nginx.org/reject-double-encoded-paths"] = test.annotation
+		}
+		ingEx := &IngressEx{Ingress: &networking.Ingress{ObjectMeta: metav1.ObjectMeta{Name: "i", Namespace: "default", Annotations: annotations}}}
+		base := NewDefaultConfigParams(context.Background(), false)
+		base.RejectDoubleEncodedPaths = test.configMap
+		if got := parseAnnotations(ingEx, base, false, false, false, false).RejectDoubleEncodedPaths; got != test.want {
+			t.Errorf("ConfigMap %v, annotation %q: got %v, want %v", test.configMap, test.annotation, got, test.want)
+		}
+	}
+}
