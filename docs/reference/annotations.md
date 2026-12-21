@@ -116,6 +116,7 @@ ingress-nginx refuses.
 !!! warning
     Find these before switching with `kubectl get ingress -A -o yaml | grep -E 'modsecurity|global-rate-limit'`.
     Rate limits per pod (`limit-rps`, `limit-rpm`) or a rate-limit Policy can replace a global rate limit.
+    For ModSecurity, see [ModSecurity in your own image](../user-guide/modsecurity.md).
 
 ## Gateway API routes
 

@@ -303,7 +303,7 @@ them.
 | Key | Instead |
 |---|---|
 | `global-auth-*` (`global-auth-url`, `global-auth-signin`, ...) | ingress-nginx's `auth-url` annotations per Ingress, or an external-auth Policy. |
-| `enable-modsecurity`, `enable-owasp-modsecurity-crs`, `modsecurity-snippet` | No ModSecurity in wxingress. Use a WAF in front of it or in the application path. |
+| `enable-modsecurity`, `enable-owasp-modsecurity-crs`, `modsecurity-snippet` | No ModSecurity in wxingress. Use a WAF in front of it or in the application path, or [load ModSecurity yourself](../user-guide/modsecurity.md). |
 | `block-user-agents`, `block-referers` | A `map` in `http-snippets` with a check in `server-snippets`, or a WAF. |
 | `global-rate-limit-*` | ingress-nginx's `limit-rps`/`limit-rpm` annotations (per controller pod), or a rate-limit Policy. |
 

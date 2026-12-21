@@ -100,6 +100,7 @@ nav:
       - ingress-nginx compatibility: user-guide/ingress-nginx-compatibility.md
       - Gateway API: user-guide/gateway-api.md
       - JWT and OIDC: user-guide/jwt-oidc.md
+      - ModSecurity in your own image: user-guide/modsecurity.md
   - Reference:
       - Annotations: reference/annotations.md
       - ConfigMap: reference/configmap.md
