@@ -31,8 +31,8 @@ ARG WXINGRESS_IMAGE
 
 FROM debian:trixie-slim AS build
 # nginx -v of WXINGRESS_IMAGE; the SHA-256 of nginx.org's tarball
-ARG NGINX_VERSION=1.31.9
-ARG NGINX_SHA256=a11c5eeee2e257f4478f0e649f84b0040787d277d2d3e5233952aa6b6dcb80ad
+ARG NGINX_VERSION=1.31.10
+ARG NGINX_SHA256=a9b690957fca84abdae8a9b52d66b1bb459282d7f01fe4b94b498ed8e977bdb3
 # ModSecurity-nginx v1.0.5
 ARG CONNECTOR_COMMIT=8fc992d721b82261831f986d76187aa57d84ec95
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -132,8 +132,8 @@ protection it asks for.
   answers in the rewrite phase, with `return` (redirects such as the
   HTTP-to-HTTPS one, `nginx.org/server-snippets` with `return`), is answered
   before it is checked.
-- Tested: the module above built against nginx 1.31.9 and loaded into
-  nginx.org's 1.31.9 package; with CRS 3.3.7 in `On`, SQL injection and path
+- Tested: the module above built against nginx 1.31.10 (wxingress 5.8.1-wx2) and loaded into
+  nginx.org's 1.31.10 package; with CRS 3.3.7 in `On`, SQL injection and path
   traversal in the query got 403 and normal requests 200, `modsecurity off`
   in a location and `DetectionOnly` let them through. Not tested: a full
   wxingress image in a cluster, Gateway API routes, request bodies,
