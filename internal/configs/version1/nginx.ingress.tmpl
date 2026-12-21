@@ -155,6 +155,12 @@ server {
 	{{- if $server.RealIPRecursive}}real_ip_recursive on;{{end}}
 
 	server_tokens {{$server.ServerTokens}};
+	{{- if $server.RejectDoubleEncodedPaths}}
+	# reject-double-encoded-paths: %25 in the path, before any location
+	if ($request_uri ~ "^[^?]*%25") {
+		return 400;
+	}
+	{{- end}}
 	{{- with $server.RedirectAllTo }}
 	return {{ $server.HTTPRedirectCode }} {{ . }}$ingress_nginx_redirect_uri;
 	{{- end }}

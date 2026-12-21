@@ -98,9 +98,11 @@ type Server struct {
 	ProxyProtocol   bool
 	SSL             *SSL
 	ServerTokens    string
-	RealIPHeader    string
-	SetRealIPFrom   []string
-	RealIPRecursive bool
+	// RejectDoubleEncodedPaths answers 400 where the path holds %25.
+	RejectDoubleEncodedPaths bool
+	RealIPHeader             string
+	SetRealIPFrom            []string
+	RealIPRecursive          bool
 	// GlobalAccessRules are the allow/deny directives of the ConfigMap's source ranges.
 	GlobalAccessRules         []string
 	Snippets                  []string

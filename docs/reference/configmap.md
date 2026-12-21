@@ -102,6 +102,7 @@ ConfigMap key in wxingress; the [annotations](annotations.md) of ingress-nginx s
 | `add-header-inherit` | not set | `add_header_inherit`: `on`, `off` or `merge`. |
 | `global-allowed-response-headers` | | Comma-separated headers that ingress-nginx's `custom-headers` annotation may set, as the ingress-nginx key of the same name. |
 | `server-tokens` | `true` (`on`) | `server_tokens`. ingress-nginx defaults: `off`. |
+| `reject-double-encoded-paths` | `false` | `true`: every server answers **400** to a request whose path (not the query string) holds `%25`, an encoded `%` - so `/%2569nternal` never reaches a location or the backend as `/%69nternal`. Before any location, redirects included. `nginx.org/reject-double-encoded-paths` on an Ingress overrides it for its hosts, either way. Paths that use `%25` legitimately (file names with `%`) are refused as well, which is why it is off by default. |
 
 ### Logging
 

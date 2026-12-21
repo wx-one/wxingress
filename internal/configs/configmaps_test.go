@@ -3858,3 +3858,28 @@ func TestParseConfigMapDoesNotLeakSecrets(t *testing.T) {
 		})
 	}
 }
+
+// TestParseConfigMapRejectDoubleEncodedPaths: off unless the ConfigMap turns
+// it on; an invalid value is an error and changes nothing.
+func TestParseConfigMapRejectDoubleEncodedPaths(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		value  string
+		want   bool
+		wantOk bool
+	}{
+		{"", false, true},
+		{"true", true, true},
+		{"false", false, true},
+		{"yes please", false, false},
+	} {
+		data := map[string]string{}
+		if test.value != "" {
+			data["reject-double-encoded-paths"] = test.value
+		}
+		result, ok := ParseConfigMap(context.Background(), &v1.ConfigMap{Data: data}, false, false, false, false, false, false, false, makeEventLogger())
+		if result.RejectDoubleEncodedPaths != test.want || ok != test.wantOk {
+			t.Errorf("%q: got %v (ok %v), want %v (ok %v)", test.value, result.RejectDoubleEncodedPaths, ok, test.want, test.wantOk)
+		}
+	}
+}

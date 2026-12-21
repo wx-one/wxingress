@@ -28,6 +28,7 @@ const (
 	healthChecksMandatoryQueueAnnotation  = "nginx.com/health-checks-mandatory-queue"
 	slowStartAnnotation                   = "nginx.com/slow-start"
 	serverTokensAnnotation                = "nginx.org/server-tokens" // #nosec G101
+	rejectDoubleEncodedPathsAnnotation    = "nginx.org/reject-double-encoded-paths"
 	serverSnippetsAnnotation              = "nginx.org/server-snippets"
 	locationSnippetsAnnotation            = "nginx.org/location-snippets"
 	addHeaderInheritAnnotation            = configs.AddHeaderInheritAnnotation
@@ -215,6 +216,10 @@ var (
 			validateSizeAnnotation,
 		},
 		redirectToHTTPSAnnotation: {
+			validateRequiredAnnotation,
+			validateBoolAnnotation,
+		},
+		rejectDoubleEncodedPathsAnnotation: {
 			validateRequiredAnnotation,
 			validateBoolAnnotation,
 		},
